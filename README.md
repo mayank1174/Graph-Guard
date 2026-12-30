@@ -10,7 +10,7 @@
 - [x] **Phase 2 – Leakage-Free Feature Engineering** (transaction features, strictly causal rolling account features, chronological train/val/test split, anti-leakage tests)
 - [x] **Phase 3 – Traditional ML Baselines** (Logistic Regression, Random Forest, optional XGBoost, Isolation Forest, PR-AUC/F1/Recall/FPR metrics, versioned artifacts & attribution helper)
 - [x] **Phase 4 – Temporal Graph Analytics** (NetworkX `TemporalGraphBuilder`, centrality, communities, bounded short-cycle detection, Cytoscape.js ego-graph serializer)
-- [ ] **Phase 5 – GNN** (PyTorch Geometric GraphSAGE)
+- [x] **Phase 5 – GNN** (2-layer GraphSAGE encoder + Edge Classifier MLP, automatic PyG `SAGEConv` with pure-PyTorch fallback, versioned checkpoints)
 - [ ] **Phase 6 – Hybrid Risk Engine** (`T + G + N + B`)
 - [ ] **Phase 7 – FastAPI Backend & PostgreSQL**
 - [ ] **Phase 8 – React + Tailwind + Cytoscape.js Frontend**
