@@ -1,68 +1,56 @@
-# GraphGuard
+# GraphGuard 🛡️
 
-**AI-Powered Financial Fraud Detection Using Graph Analytics and Transaction Patterns**
+**AI-Powered Financial Fraud Detection & Investigation Platform**
 
-> **Dataset Notice:** GraphGuard uses the **PaySim synthetic mobile-money dataset** (`https://www.kaggle.com/datasets/ealaxi/paysim1`). All data, smoke tests, and analyses represent *synthetic mobile-money simulation records*, **not** real Indian UPI or banking data. Composite risk scores (`0–100`) are **not** calibrated fraud probabilities unless explicitly calibrated and validated.
+GraphGuard helps fraud analysts detect suspicious financial transactions and coordinated account networks. Instead of checking transactions one by one, it analyzes **behavior + relationships** using four combined signals:
 
-## Implementation Status (Phases 1–10)
+1. **Traditional ML (`T`)** — Logistic Regression, Random Forest, Isolation Forest, and optional XGBoost.
+2. **Graph Neural Network (`G`)** — 2-layer **GraphSAGE** node encoder + transaction edge classifier (uses PyTorch Geometric `SAGEConv` when installed, with a pure-PyTorch fallback).
+3. **Graph Analytics (`N`)** — NetworkX temporal directed graphs for degree, PageRank, betweenness centrality, communities, connected components, and short-cycle detection (`A → B → C → A`).
+4. **Rule-Based Heuristics (`B`)** — Transparent domain rules (full balance drain, balance mismatch, rapid 6h velocity bursts, cycle participation, amount spikes) with plain-language explanations.
 
-- [x] **Phase 1 – Project Setup & Dataset Exploration** — Monorepo scaffold, strict PaySim CSV validator (drops `isFlaggedFraud`, quarantines invalid rows), Parquet caching + EDA JSON CLI, synthetic smoke generator.
-- [x] **Phase 2 – Leakage-Free Feature Engineering** — 16 transaction features + 12 strictly causal rolling account features + chronological `step`-based train/val/test split + anti-leakage tests.
-- [x] **Phase 3 – Traditional ML Baselines** — Logistic Regression, Random Forest, Isolation Forest, optional XGBoost, PR-AUC/F1/Recall/FPR evaluation, versioned artifacts + local attribution helper.
-- [x] **Phase 4 – Temporal Graph Analytics** — NetworkX `TemporalGraphBuilder` (`step <= t_cutoff`), centrality, communities, WCC sizes, bounded short-cycle detection, Cytoscape.js ego-graph serializer.
-- [x] **Phase 5 – Graph Neural Network (GraphSAGE)** — 2-layer GraphSAGE encoder + Edge Classifier MLP (auto-uses PyG `SAGEConv` when installed, with pure-PyTorch fallback), versioned checkpoints.
-- [x] **Phase 6 – Hybrid Risk Engine** — Configurable `T + G + N + B` composite scorer (`0–100`), domain rules with plain-language reasons, graceful fallback when GNN is absent, alert generator.
-- [x] **Phase 7 – FastAPI Backend & Database** — SQLAlchemy 2.0 ORM (PostgreSQL in Docker/prod, SQLite fallback locally), scrypt + HS256 JWT auth, REST endpoints for upload, scoring, graph, alerts, investigations, notes, config, and analytics.
-- [x] **Phase 8 – React + Tailwind + Cytoscape.js Frontend** — All 7 pages (Auth, Overview, Transactions+Upload, Interactive Network Graph, Fraud Alerts, Investigation Centre, Model Analytics).
-- [x] **Phase 9 – Full-Stack Integration** — End-to-end API proxy, live model comparison from persisted manifests, complete upload → alert → investigation → notes → audit flow.
-- [x] **Phase 10 – Containerisation & Documentation** — Backend & Frontend Dockerfiles, Nginx reverse proxy, `docker-compose.yml` (PostgreSQL + Backend + Frontend + optional Neo4j `graph-db` profile).
+> **Important Data Disclaimer:** GraphGuard uses the **PaySim synthetic mobile-money dataset** ([Kaggle link](https://www.kaggle.com/datasets/ealaxi/paysim1)). It is **synthetic simulation data**, **not** real Indian UPI or banking data. Composite risk scores (`0–100`) are meant to assist **human review** and are **not** calibrated fraud probabilities unless explicitly calibrated and validated.
 
-## Architecture Overview
+---
 
-```text
-graphguard/
-├── backend/
-│   ├── app/
-│   │   ├── api/            # FastAPI REST routers (/api/auth, /transactions, /fraud, /accounts, /investigations, /models, /analytics)
-│   │   ├── core/           # Config, scrypt+JWT security, SQLAlchemy DB session
-│   │   ├── data/           # PaySim CSV validator, Parquet/EDA CLI, smoke generator
-│   │   ├── ml/             # Leakage-free features, metrics, train/predict baselines
-│   │   ├── graph/          # TemporalGraphBuilder, NetworkX metrics, Cytoscape ego-graph
-│   │   ├── gnn/            # Graph tensors, 2-layer GraphSAGE + Edge MLP, train/predict
-│   │   ├── hybrid/         # Domain rule engine, weighted T+G+N+B scorer, alerts
-│   │   ├── models/         # SQLAlchemy ORM schema
-│   │   ├── schemas/        # Pydantic v2 schemas
-│   │   ├── services/       # Full pipeline orchestration & DB persistence
-│   │   └── main.py         # FastAPI app factory
-│   ├── tests/              # pytest suite covering Phases 1-7
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── requirements-ml.txt
-├── frontend/
-│   ├── src/
-│   │   ├── api/            # Axios JWT client
-│   │   ├── components/     # Layout & RiskBadge
-│   │   ├── context/        # AuthContext
-│   │   └── pages/          # 7 dashboard pages
-│   ├── Dockerfile
-│   └── nginx.conf
-├── artifacts/              # Versioned model checkpoints (git-ignored)
-├── data/                   # Raw CSVs & cached Parquet splits (git-ignored)
-└── docker-compose.yml
-```
+## Table of Contents
 
-## Quick Start — Local Development
+- [How to Run Locally (Quick Start)](#how-to-run-locally-quick-start)
+- [First-Time Walkthrough](#first-time-walkthrough)
+- [Where Data & Databases Are Stored](#where-data--databases-are-stored)
+- [Running with Docker Compose](#running-with-docker-compose)
+- [ML & GNN Pipeline (CLI Commands)](#ml--gnn-pipeline-cli-commands)
+- [Dashboard Pages](#dashboard-pages)
+- [Project Structure](#project-structure)
+- [REST API Reference](#rest-api-reference)
+- [Evaluation & Anti-Leakage Rules](#evaluation--anti-leakage-rules)
+- [Running Automated Tests](#running-automated-tests)
 
-### 1. Backend API
+---
+
+## How to Run Locally (Quick Start)
+
+### Prerequisites
+- **Python 3.11+**
+- **Node.js 18+** (npm included)
+
+Open **two PowerShell terminals** inside the project root folder:
+
+### Terminal 1 — Start the Backend API (`http://127.0.0.1:8000`)
 
 ```powershell
+# (Optional first-time install if dependencies are missing)
+pip install -r backend/requirements.txt
+pip install fastapi uvicorn sqlalchemy python-multipart scikit-learn joblib networkx
+
 $env:PYTHONPATH = "backend"
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
+- **Swagger API Docs:** `http://127.0.0.1:8000/docs`
+- **Health Check:** `http://127.0.0.1:8000/health`
 
-### 2. Frontend Dashboard
+### Terminal 2 — Start the Frontend Dashboard (`http://localhost:5173`)
 
 ```powershell
 cd frontend
@@ -70,73 +58,208 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`, register an analyst account, and upload a PaySim-schema CSV (e.g., `data/raw/sample_paysim_smoke.csv`).
+Open **`http://localhost:5173`** in your browser.
 
-### 3. ML / GNN CLI Pipeline
+---
+
+## First-Time Walkthrough
+
+1. Open **`http://localhost:5173`** and click **Register** to create an analyst account (password min 8 characters).
+2. Go to **Transactions** → click **Upload CSV** → choose `data/raw/sample_paysim_smoke.csv` *(or your own PaySim-schema CSV)*.
+3. Check the dashboard:
+   - **Overview** — KPI cards separating *Historical Labelled Fraud* from *Generated Suspicious Alerts*, plus volume chart.
+   - **Network Graph** — search **`C900001`** (2 hops) to explore the injected 3-hop cycle interactively.
+   - **Fraud Alerts** — review reasons and click **Open Investigation**.
+   - **Investigations** — add analyst notes and update case status (`OPEN → IN_REVIEW → ESCALATED / RESOLVED / FALSE_POSITIVE`).
+   - **Model Analytics** — inspect live metrics loaded directly from saved model manifests under `artifacts/`.
+
+---
+
+## Where Data & Databases Are Stored
+
+| Mode | Storage | Location | What It Contains |
+| :--- | :--- | :--- | :--- |
+| **Localhost (Default)** | SQLite database | `./graphguard.db` | Users, datasets, jobs, accounts, transactions, alerts, investigations, notes, config, audit logs |
+| **Localhost / CLI** | Raw CSVs | `data/raw/` | Uploaded / smoke-test / Kaggle PaySim CSV files |
+| **Localhost / CLI** | Processed Parquet | `data/processed/` | Validated Parquet cache, quarantined rejected CSVs, EDA JSON summaries |
+| **Localhost / CLI** | Split Features | `data/processed/features/` | Chronological `*_train.parquet`, `*_val.parquet`, `*_test.parquet`, feature manifest JSON |
+| **Localhost / Docker** | ML Artifacts | `artifacts/ml/<run_id>/` | `logistic_regression.joblib`, `random_forest.joblib`, `isolation_forest.joblib`, `scaler.joblib`, `manifest.json` |
+| **Localhost / Docker** | GNN Artifacts | `artifacts/gnn/<run_id>/` | `graphsage.pt`, `node_scaler.joblib`, `edge_scaler.joblib`, `manifest.json` |
+| **Docker Compose** | PostgreSQL | Docker volume `pg_data` | Same relational tables as SQLite above |
+| **Docker (Optional)** | Neo4j (`graph-db`) | Docker volume `neo4j_data` | Optional graph database profile |
+
+> **Tip:** To use PostgreSQL locally instead of SQLite, copy `.env.example` to `.env` and set `DATABASE_URL`. Large data files and model artifacts are excluded from Git via `.gitignore`.
+
+---
+
+## Running with Docker Compose
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set a strong JWT_SECRET_KEY before deploying
+
+# Core stack: PostgreSQL + FastAPI Backend + React Frontend (Nginx)
+docker compose up --build
+
+# Optional: include Neo4j graph database
+docker compose --profile graph-db up --build
+```
+
+- **Web App:** `http://localhost:5173`
+- **Backend API & Docs:** `http://localhost:8000/docs`
+- **Optional Neo4j Browser:** `http://localhost:7474`
+
+---
+
+## ML & GNN Pipeline (CLI Commands)
+
+Run these from the project root to generate real metrics on the full PaySim CSV (or a quick smoke test):
 
 ```powershell
 $env:PYTHONPATH = "backend"
 
-# Generate small smoke CSV (or place Kaggle PaySim CSV in data/raw/)
+# 1. Generate a small synthetic smoke CSV (skip if using Kaggle PaySim CSV)
 python -m app.data.generate_sample --output data/raw/sample_paysim_smoke.csv --rows 500
 
-# Phase 1: Validate CSV & cache clean Parquet + EDA summary
-python -m app.data.prepare_paysim --input data/raw/sample_paysim_smoke.csv --output-dir data/processed
+# 2. Validate CSV, drop isFlaggedFraud, cache clean Parquet, and emit EDA JSON
+python -m app.data.prepare_paysim `
+  --input data/raw/sample_paysim_smoke.csv `
+  --output-dir data/processed
 
-# Phase 2: Build leakage-free features & chronological train/val/test splits
-python -m app.ml.prepare_features --input data/processed/sample_paysim_smoke_clean.parquet --output-dir data/processed/features
+# 3. Engineer 28 leakage-free features & create chronological train/val/test splits
+python -m app.ml.prepare_features `
+  --input data/processed/sample_paysim_smoke_clean.parquet `
+  --output-dir data/processed/features
 
-# Phase 3: Train traditional ML baselines
+# 4. Train traditional ML baselines (LogReg, Random Forest, Isolation Forest, optional XGBoost)
 python -m app.ml.train `
   --train data/processed/features/sample_paysim_smoke_train.parquet `
   --val data/processed/features/sample_paysim_smoke_val.parquet `
   --test data/processed/features/sample_paysim_smoke_test.parquet
 
-# Phase 5: Train 2-layer GraphSAGE GNN
+# 5. Train 2-layer GraphSAGE GNN edge classifier
 python -m app.gnn.train `
   --train data/processed/features/sample_paysim_smoke_train.parquet `
   --val data/processed/features/sample_paysim_smoke_val.parquet `
   --test data/processed/features/sample_paysim_smoke_test.parquet
 ```
 
-### 4. Run Automated Tests
+---
+
+## Dashboard Pages
+
+| Page | Route | Description |
+| :--- | :--- | :--- |
+| **Login / Register** | `/login`, `/register` | Secure scrypt + JWT authentication |
+| **Overview** | `/` | KPI summary, transaction-type chart, recent suspicious alerts |
+| **Transactions** | `/transactions` | CSV upload, search/filter table, detail modal with `T/G/N/B` score breakdown |
+| **Network Graph** | `/network` | Interactive Cytoscape.js directed ego-graph (capped at 150 nodes) |
+| **Fraud Alerts** | `/alerts` | Prioritized alert queue with plain-language reasons & case creation |
+| **Investigations** | `/investigations` | Case management, analyst notes, status transitions, audit trail |
+| **Model Analytics** | `/models` | Live PR-AUC, Precision, Recall, F1 & FPR loaded from `artifacts/` manifests |
+
+---
+
+## Project Structure
+
+```text
+graphguard/
+├── backend/
+│   ├── app/
+│   │   ├── api/            # REST API routers
+│   │   ├── core/           # Config, scrypt+JWT auth, SQLAlchemy DB session
+│   │   ├── data/           # PaySim validator, Parquet/EDA CLI, smoke generator
+│   │   ├── ml/             # Feature engineering, metrics, baseline train/predict
+│   │   ├── graph/          # TemporalGraphBuilder, NetworkX metrics, ego-graph JSON
+│   │   ├── gnn/            # Graph tensors, 2-layer GraphSAGE + Edge MLP
+│   │   ├── hybrid/         # Rule engine, weighted T+G+N+B scorer, alert generator
+│   │   ├── models/         # SQLAlchemy ORM models
+│   │   ├── schemas/        # Pydantic v2 request/response schemas
+│   │   ├── services/       # Full scoring & ingestion orchestration
+│   │   └── main.py         # FastAPI app entrypoint
+│   ├── tests/              # Automated pytest suite (Phases 1–7)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── requirements-ml.txt
+├── frontend/
+│   ├── public/favicon.svg  # GraphGuard SVG favicon
+│   ├── src/
+│   │   ├── api/            # Axios client with JWT interceptor
+│   │   ├── components/     # Layout & RiskBadge
+│   │   ├── context/        # AuthContext
+│   │   └── pages/          # All 7 React pages
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── package.json
+├── artifacts/              # Saved model checkpoints & manifests (git-ignored)
+├── data/                   # Raw CSVs & cached Parquet splits (git-ignored)
+├── .env.example            # Environment variable template
+└── docker-compose.yml      # Full-stack Docker setup (+ optional Neo4j profile)
+```
+
+---
+
+## REST API Reference
+
+| Group | Method & Endpoint | Description |
+| :--- | :--- | :--- |
+| **System** | `GET /health` | API health check |
+| **Auth** | `POST /api/auth/register` | Create analyst account |
+| | `POST /api/auth/login` | Sign in and receive JWT token |
+| | `GET /api/auth/me` | Current user profile |
+| **Jobs** | `GET /api/jobs/{job_id}` | Ingestion/scoring job status |
+| **Transactions** | `POST /api/transactions/upload` | Upload & score PaySim CSV |
+| | `GET /api/transactions` | Search, filter, sort & paginate transactions |
+| | `GET /api/transactions/statistics` | Volume & type breakdown |
+| | `GET /api/transactions/{transaction_id}` | Full detail + score breakdown |
+| **Fraud & Rules** | `POST /api/fraud/predict` | Score a single transaction |
+| | `GET /api/fraud/alerts` | List generated alerts |
+| | `GET /api/fraud/alerts/{alert_id}` | Alert detail & explanations |
+| | `GET /api/fraud/summary` | Alert counts by tier & status |
+| | `GET / PUT /api/fraud/config` | View or update hybrid weights & thresholds |
+| **Network** | `GET /api/accounts/{account_id}/graph` | Bounded Cytoscape.js ego-graph |
+| | `GET /api/accounts/{account_id}/risk` | Account centrality & risk profile |
+| | `GET /api/accounts/{account_id}/transactions` | Account history |
+| **Investigations** | `POST /api/investigations` | Open case from an alert |
+| | `GET /api/investigations` | List cases |
+| | `GET / PATCH /api/investigations/{id}` | View or update case status/summary |
+| | `POST /api/investigations/{id}/notes` | Append analyst note |
+| **Analytics** | `GET /api/models/performance` | Raw manifests for saved model runs |
+| | `GET /api/models/comparison` | Side-by-side model comparison table |
+| | `GET /api/analytics/summary` | Overview dashboard KPIs |
+
+---
+
+## Evaluation & Anti-Leakage Rules
+
+- **`isFraud`** is strictly separated and never used as a predictive feature.
+- **`isFlaggedFraud`** is automatically dropped during validation to avoid target leakage.
+- All rolling account features and graph snapshots are strictly causal (`step <= t_cutoff`) so future edges never leak into past predictions.
+- Chronological train/val/test splits by `step` are used instead of random shuffling.
+- Because fraud datasets are heavily imbalanced, **PR-AUC** is the primary ranking metric alongside Precision, Recall, F1, and False Positive Rate (**accuracy is not used as a primary metric**).
+
+---
+
+## Running Automated Tests
 
 ```powershell
 $env:PYTHONPATH = "backend"
 pytest backend/tests -v
 ```
 
-## Quick Start — Docker Compose
+All 20 unit and API integration tests cover validation, anti-leakage guarantees, ML baselines, temporal graph analytics, GraphSAGE training/reloading, hybrid risk scoring, and the full FastAPI workflow.
 
-```powershell
-Copy-Item .env.example .env
-# Edit .env and set a strong JWT_SECRET_KEY before deploying
-docker compose up --build
+---
 
-# Optional: include Neo4j graph database container
-docker compose --profile graph-db up --build
-```
+## Project Roadmap Status
 
-- Web UI: `http://localhost:5173`
-- API & Docs: `http://localhost:8000/docs`
-- Optional Neo4j Browser: `http://localhost:7474`
-
-## Key API Endpoints
-
-| Group | Endpoints |
-| :--- | :--- |
-| System | `GET /health` |
-| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` |
-| Ingestion & Jobs | `POST /api/transactions/upload`, `GET /api/jobs/{job_id}` |
-| Transactions | `GET /api/transactions`, `GET /api/transactions/statistics`, `GET /api/transactions/{transaction_id}` |
-| Fraud & Config | `POST /api/fraud/predict`, `GET /api/fraud/alerts`, `GET /api/fraud/alerts/{alert_id}`, `GET /api/fraud/summary`, `GET/PUT /api/fraud/config` |
-| Accounts & Graph | `GET /api/accounts/{account_id}/graph`, `GET /api/accounts/{account_id}/risk`, `GET /api/accounts/{account_id}/transactions` |
-| Investigations | `POST /api/investigations`, `GET /api/investigations`, `GET /api/investigations/{id}`, `PATCH /api/investigations/{id}`, `POST /api/investigations/{id}/notes` |
-| Models & Analytics | `GET /api/models/performance`, `GET /api/models/comparison`, `GET /api/analytics/summary` |
-
-## Anti-Leakage & Evaluation Policy
-
-- `isFraud` is never used as an input feature.
-- `isFlaggedFraud` is dropped automatically during validation to prevent target leakage.
-- All account rolling features and graph snapshots are strictly causal (`step <= t_cutoff`).
-- Primary evaluation metric is **PR-AUC** alongside Precision, Recall, F1, and FPR (accuracy is not used as a primary metric).
+- [x] Phase 1 – Setup, CSV Validation & EDA
+- [x] Phase 2 – Leakage-Free Feature Engineering
+- [x] Phase 3 – Traditional ML Baselines
+- [x] Phase 4 – Temporal Graph Analytics (NetworkX)
+- [x] Phase 5 – Graph Neural Network (GraphSAGE)
+- [x] Phase 6 – Hybrid Risk Engine (`T + G + N + B`)
+- [x] Phase 7 – FastAPI Backend & Database (PostgreSQL / SQLite)
+- [x] Phase 8 – React + Tailwind + Cytoscape.js Frontend
+- [x] Phase 9 – Full-Stack Integration
+- [x] Phase 10 – Docker Compose, Nginx Proxy & Documentation
