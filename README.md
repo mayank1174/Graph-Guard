@@ -13,7 +13,7 @@
 - [x] **Phase 5 – GNN** (2-layer GraphSAGE encoder + Edge Classifier MLP, automatic PyG `SAGEConv` with pure-PyTorch fallback, versioned checkpoints)
 - [x] **Phase 6 – Hybrid Risk Engine** (`T + G + N + B` configurable scoring, rule explanations, graceful fallback without GNN, alert generator)
 - [x] **Phase 7 – FastAPI Backend & PostgreSQL** (SQLAlchemy ORM with SQLite dev fallback, scrypt+JWT auth, all REST endpoints for upload/scoring/graph/alerts/investigations/analytics)
-- [ ] **Phase 8 – React + Tailwind + Cytoscape.js Frontend**
+- [x] **Phase 8 – React + Tailwind + Cytoscape.js Frontend** (all 7 pages: Auth, Overview, Transactions+Upload, Network Graph, Fraud Alerts, Investigations, Model Analytics)
 - [ ] **Phase 9 – Full-Stack Integration**
 - [ ] **Phase 10 – Testing, Docker & Documentation**
 
